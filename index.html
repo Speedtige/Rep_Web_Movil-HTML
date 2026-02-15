@@ -1,0 +1,521 @@
+
+<!--
+===========================================================
+ Reproductor Multimedia Local – HTML5 + JavaScript + CSS
+-----------------------------------------------------------
+ Autor: Cristian M. Veliz Cano
+ Proyecto: Reproductor Multimedia Local (Portable Edition)
+ Licencia: MIT License
+ Versión: v1.0.0
+ Año: 2026
+
+ Descripción:
+ Reproductor multimedia local desarrollado en HTML5,
+ CSS y JavaScript, diseñado para reproducir archivos
+ de audio y video de forma local, sin conexión a Internet.
+ Soporta listas de reproducción, modo shuffle, repeat,
+ control de velocidad, temas visuales y funcionamiento
+ portable mediante integración con Python (PyWebView).
+
+ Este software es Open-Source y puede ser utilizado,
+ modificado y redistribuido bajo los términos de la
+ Licencia MIT.
+
+===========================================================
+-->
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reproductor Multimedia Moderno</title>
+    <style>
+        /* --- TEMA Y VARIABLES --- */
+        :root {
+            --bg-color: #111;
+            --container-bg: #1f1f1f;
+            --primary-color: #2979ff;
+            --primary-hover: #1c54b2;
+            --text-color: #f0f0f0;
+            --active-color: #ff4081;
+            --border-color: #333;
+            --controls-bg: rgba(0, 0, 0, 0.5);
+        }
+
+        body.light-theme {
+            --bg-color: #f0f0f0;
+            --container-bg: #ffffff;
+            --primary-color: #005bb5;
+            --primary-hover: #004494;
+            --text-color: #111;
+            --border-color: #ddd;
+        }
+
+        /* --- ESTRUCTURA Y RESPONSIVIDAD (CLAVE PARA TU PEDIDO) --- */
+        body {
+            background: var(--bg-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            color: var(--text-color);
+            transition: background-color 0.3s, color 0.3s;
+            /* El body es nuestro contenedor flexible principal */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        .player-container {
+            background: var(--container-bg);
+            border-radius: 16px;
+            /* El contenedor es flexible y se adapta al padre (body) */
+            width: 100%;
+            max-width: 1200px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 40px rgba(0,0,0,.5);
+            overflow: hidden; /* Contiene los bordes redondeados del video */
+        }
+
+        /* --- VISOR DE VIDEO (AJUSTE AUTOMÁTICO) --- */
+        .video-wrapper {
+            /* Esta es la clave. El contenedor del video es flexible y mantiene una relación de aspecto 16:9 */
+            position: relative;
+            width: 100%;
+            padding-top: 56.25%; /* 16:9 Aspect Ratio (9 / 16 = 0.5625) */
+            background: #000;
+        }
+        
+        /* Ajuste para orientación vertical (móvil) - hace el video más cuadrado si es necesario */
+        @media (orientation: portrait) and (max-width: 768px) {
+            .video-wrapper {
+                padding-top: 75%; /* Proporción 4:3 para mejor uso en vertical */
+            }
+        }
+
+        #player {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+            object-fit:  contain; /* cover; Asegura que el video llene el espacio sin deformarse */
+        }
+        
+        /* --- CONTROLES --- */
+        .controls {
+            padding: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .url-loader {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .url-loader input {
+            flex-grow: 1;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-family: inherit;
+        }
+
+        .url-loader button {
+            white-space: nowrap;
+        }
+
+        button, select {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            background: var(--primary-color);
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        button:hover, select:hover {
+            background: var(--primary-hover);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        button.active {
+            background: var(--active-color);
+        }
+
+        /* --- PLAYLIST --- */
+        #playlist {
+            list-style: none;
+            padding: 0;
+            margin: 0 15px 15px;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            display: none; /* Oculta por defecto */
+        }
+
+        #playlist.visible {
+            display: block;
+        }
+
+        #playlist li {
+            padding: 10px 15px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #playlist li:hover {
+            background-color: var(--primary-hover);
+        }
+
+        #playlist li.active {
+            background: var(--active-color);
+            color: white;
+        }
+
+		/* --- TIEMPO RESTANTE --- */
+		.time-display {
+		    position: relative;
+		    bottom: 0px;
+		    right: 0px;
+		    background: rgba(0,0,0,0.7);
+		    color: white;
+		    padding: 5px 10px;
+		    border-radius: 4px;
+		    font-size: 14px;
+		    pointer-events: none;
+		}
+
+		body.compact .time-display {
+		    bottom: 5px;
+		    right: 10px;
+		    font-size: 12px;
+		}
+
+        body.vertical-video #player {
+            position: static;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+        }
+
+		#player {
+		    object-fit: contain;
+		}
+
+		@media (orientation: landscape) and (max-width: 768px) {
+		    #player {
+		        object-fit: cover;
+		    }
+		}
+
+        .toggle-master {
+            background: var(--active-color);
+        }
+
+        body.hide-controls .controls button:not(.toggle-master) {
+            display: none;
+        }
+
+        /* Oculta los controles usando visibilidad para evitar recálculo de layout */
+        .controls {
+            transition: opacity 0.2s ease-in-out, visibility 0.2s ease-in-out;
+            opacity: 1;
+            visibility: visible;
+        }
+
+        body.vertical-video .player-container {
+            height: auto;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .controls {
+            padding: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.25s ease;
+        }
+
+        body.hide-controls .controls {
+            display: none;
+        }
+
+        .toggle-floating {
+            display: none;
+            margin: 10px auto;
+            padding: 8px 15px;
+            border-radius: 8px;
+            background: var(--active-color);
+        }
+
+        /* Cuando controles están ocultos */
+        body.hide-controls .controls {
+            display: none;
+        }
+
+        body.hide-controls .toggle-floating {
+            display: block;
+        }
+
+        body.vertical-video .video-wrapper {
+            padding-top: 0;
+            aspect-ratio: 9 / 16;
+        }
+
+    </style>    
+    <link rel="icon" type="favicon.ico" href="favicon.ico">
+</head>
+<body>
+
+    <div class="player-container">
+        <div class="video-wrapper">
+            <video id="player" controls></video>
+        </div>
+        <div id="time-display" class="time-display">Tiempo restante: 00:00</div>
+        <button id="toggleFloating" class="toggle-floating">✔</button>
+        <div class="controls">
+            <button id="prev" title="Anterior">⏪</button>
+            <button id="play" title="Reproducir/Pausar">▶️</button>
+            <button id="next" title="Siguiente">⏩</button>
+            <button id="stop" title="Detener">⬛</button>
+            <button id="repeat" title="Modo repetir">⇆</button>
+            <button id="shuffle" title="Modo aleatorio">🔃</button>
+            <button id="loader-btn" title="Cargar archivos locales">📁 Open Files</button>
+            <button id="toggleList" title="Mostrar/Ocultar playlist">📂 Playlist</button>
+            <button id="clear" title="Limpiar playlist">☢️</button>
+            <button id="theme-toggle" title="Cambiar tema">🌙</button>
+            <button id="toggleControls" class="toggle-master" title="Mostrar/Ocultar Controles">☑️</button>
+        </div>
+        <input type="file" id="file-loader" multiple accept="audio/*,video/*" style="display: none;">
+        <ul id="playlist"></ul>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- ELEMENTOS DEL DOM ---
+            const player = document.getElementById('player');
+            const playlistUI = document.getElementById('playlist');
+            const fileLoader = document.getElementById('file-loader');
+
+            // Botones
+            const playBtn = document.getElementById('play');
+            const stopBtn = document.getElementById('stop');
+            const nextBtn = document.getElementById('next');
+            const prevBtn = document.getElementById('prev');
+            const repeatBtn = document.getElementById('repeat');
+            const shuffleBtn = document.getElementById('shuffle');
+            const clearBtn = document.getElementById("clear");
+            const loaderBtn = document.getElementById('loader-btn');
+            const timeDisplay = document.getElementById("time-display");
+            const toggleListBtn = document.getElementById('toggleList');
+            const themeToggleBtn = document.getElementById('theme-toggle');
+            const toggleControlsBtn = document.getElementById('toggleControls');
+            const toggleFloatingBtn = document.getElementById('toggleFloating');
+
+            // --- ESTADO DE LA APLICACIÓN ---
+            let playlist = [];
+            let currentIndex = -1;
+            let isShuffleOn = false;
+            let repeatMode = 0; // 0: off, 1: repeat one, 2: repeat all
+
+			// --- FUNCIONES AUXILIARES ---
+			function formatTime(seconds) {
+			    const minutes = Math.floor(seconds / 60);
+			    const secs = Math.floor(seconds % 60);
+			    return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+			}
+
+            function toggleAllControls(event) {
+                event.preventDefault();
+
+                const isHidden = document.body.classList.toggle('hide-controls');
+
+                // Actualizar botón interno
+                toggleControlsBtn.textContent = isHidden ? '✔' : '☑️';
+                toggleControlsBtn.classList.toggle('active', isHidden);
+
+                // Actualizar botón flotante
+                toggleFloatingBtn.textContent = isHidden ? '✔' : '☑️';
+                toggleFloatingBtn.classList.toggle('active', isHidden);
+            }
+
+            toggleControlsBtn.onclick = toggleAllControls;
+            toggleFloatingBtn.onclick = toggleAllControls;
+
+            // --- LÓGICA DE REPRODUCCIÓN ---
+            const loadAndPlay = (index) => {
+                if (index < 0 || index >= playlist.length) return;
+                currentIndex = index;
+                const item = playlist[currentIndex];
+                player.src = item.url;
+                player.play().catch(e => console.error("Error al reproducir:", e));
+                updateUI();
+            };
+
+            const playPause = () => {
+                if (player.paused) {
+                    player.play();
+                } else {
+                    player.pause();
+                }
+            };
+
+            const stop = () => {
+                player.pause();
+                player.currentTime = 0;
+            };
+
+            const next = () => {
+                if (playlist.length === 0) return;
+                let newIndex;
+                if (isShuffleOn) {
+                    newIndex = Math.floor(Math.random() * playlist.length);
+                } else {
+                    newIndex = (currentIndex + 1) % playlist.length;
+                }
+                loadAndPlay(newIndex);
+            };
+			const prev = () => {
+			    if (playlist.length === 0) return;
+
+			    let newIndex;
+
+			    if (isShuffleOn) {
+			        newIndex = Math.floor(Math.random() * playlist.length);
+			    } else {
+			        newIndex = currentIndex > 0
+			            ? currentIndex - 1
+			            : playlist.length - 1;
+			    }
+
+			    loadAndPlay(newIndex);
+			};
+
+            // --- MANEJO DE LA PLAYLIST ---
+            const updateUI = () => {
+                // Actualizar botón de play/pausa
+                playBtn.textContent = player.paused ? '▶️' : '⏸️';
+                
+                // Actualizar lista activa
+                Array.from(playlistUI.children).forEach((li, i) => {
+                    li.classList.toggle('active', i === currentIndex);
+                });
+            };
+
+            const renderPlaylist = () => {
+                playlistUI.innerHTML = '';
+                playlist.forEach((item, index) => {
+                    const li = document.createElement('li');
+                    li.textContent = item.name;
+                    li.onclick = () => loadAndPlay(index);
+                    playlistUI.appendChild(li);
+                });
+                updateUI();
+            };
+
+            const addToPlaylist = (url, name) => {
+                playlist.push({ url, name });
+                renderPlaylist();
+                if (playlist.length === 1) {
+                    loadAndPlay(0);
+                }
+            };
+
+            // --- EVENT LISTENERS ---
+            playBtn.onclick = playPause;
+            stopBtn.onclick = stop;
+            nextBtn.onclick = next;
+            prevBtn.onclick = prev;
+
+            loaderBtn.onclick = () => fileLoader.click();
+            fileLoader.onchange = (e) => {
+                Array.from(e.target.files).forEach(file => {
+                    const url = URL.createObjectURL(file);
+                    addToPlaylist(url, file.name);
+                });
+            };
+
+			// --- LIMPIAR ---
+			clearBtn.onclick = () => {
+			    playlist = [];
+			    playlistUI.innerHTML = "";
+			    player.src = "";
+			    index = -1;
+			};
+
+            toggleListBtn.onclick = () => {
+                playlistUI.classList.toggle('visible');
+                toggleListBtn.textContent = playlistUI.classList.contains('visible') ? "📁 Show" : "📂 Playlist";
+            };
+
+            themeToggleBtn.onclick = () => {
+                document.body.classList.toggle('light-theme');
+                themeToggleBtn.textContent = document.body.classList.contains('light-theme') ? '☀️' : '🌙';
+            };
+
+			// --- MOSTRAR TIEMPO RESTANTE ---
+			player.addEventListener('timeupdate', () => {
+			    if (!isNaN(player.duration)) {
+			        const remaining = player.duration - player.currentTime;
+			        timeDisplay.textContent = `Tiempo restante: ${formatTime(remaining)}`;
+			    }
+			});
+
+            player.addEventListener('loadedmetadata', () => {
+                const isVertical = player.videoHeight > player.videoWidth;
+                document.body.classList.toggle('vertical-video', isVertical);
+            });
+
+            repeatBtn.onclick = () => {
+                repeatMode = (repeatMode + 1) % 3;
+                repeatBtn.textContent = ["⇆", "⤴️", "🔃"][repeatMode];
+                repeatBtn.classList.toggle("Repetir OFF", "Repetir UNO", "Repetir TODO", repeatMode > 0);
+            };
+
+            shuffleBtn.onclick = () => {
+                isShuffleOn = !isShuffleOn;
+                shuffleBtn.classList.toggle('active', isShuffleOn);
+            };
+
+            player.onended = () => {
+                if (repeatMode === 1) { // Repetir uno
+                    player.play();
+                } else if (repeatMode === 2 || currentIndex < playlist.length - 1) { // Repetir todo o siguiente
+                    next();
+                }
+            };
+
+            player.onplay = () => updateUI();
+            player.onpause = () => updateUI();
+
+        });
+    </script>
+</body>
+</html>
